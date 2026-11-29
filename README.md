@@ -234,6 +234,8 @@ agent-harness worker inbox
 
 - `spawn` starts a worker in a **fresh** session and returns its address at
   once. `send` returns as soon as the message is stored.
+- `spawn --no-brief` only creates the worker; its first message, sent later
+  with `send`, starts its first turn like any follow-up.
 - **Turn-based workers** (sessions this harness launched) exit after each
   turn. A message to one resumes the **same conversation in a new process**;
   if it is busy, the message waits until the current run ends.

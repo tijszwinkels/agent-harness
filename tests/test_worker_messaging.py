@@ -782,6 +782,53 @@ def test_cli_spawn_returns_immediately_and_reply_resumes_spawner(live_harness, c
     assert "--resume" in resumed.command.argv and "looks good" in resumed.text
 
 
+def test_cli_spawn_without_brief_creates_idle_worker_and_first_send_starts_it(
+    live_harness, capsys, monkeypatch, tmp_path
+) -> None:
+    h = live_harness
+    monkeypatch.setenv("AGENT_HARNESS_URL", h.url)
+    monkeypatch.delenv("AGENT_HARNESS_SESSION", raising=False)
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+
+    worker = _cli(
+        capsys, "worker", "spawn", "--backend", "claude-code", "--cwd", str(tmp_path),
+        "--bypass-permissions", "--no-brief",
+    )
+    assert worker["status"] == "created" and worker["run_id"] is None
+    assert worker["bypass_permissions"] is True
+    # Nothing was sent and no process was started.
+    time.sleep(0.2)
+    assert h.spawned == []
+    status = worker_cli._request(f"{h.url}/v1/mailbox/status")
+    assert status["pending"] == 0 and status["active_runs"] == 0
+
+    # The first message takes the ordinary path and starts the first turn.
+    sent = _cli(capsys, "worker", "send", worker["address"], "your first brief")
+    assert sent["status"] == "delivered"
+    for _ in range(200):
+        if h.spawned:
+            break
+        time.sleep(0.01)
+    assert len(h.spawned) == 1
+    first = h.spawned[0]
+    assert "your first brief" in first.text
+    assert first.command.env["AGENT_HARNESS_SESSION"] == worker["address"]
+    assert "--resume" not in first.command.argv
+
+
+def test_cli_spawn_no_brief_refuses_a_brief(live_harness, capsys, monkeypatch) -> None:
+    from agent_harness.cli import main
+
+    h = live_harness
+    monkeypatch.setenv("AGENT_HARNESS_URL", h.url)
+    assert main(["worker", "spawn", "--backend", "pi", "--no-brief", "some text"]) == 1
+    assert "--no-brief cannot be combined" in capsys.readouterr().err
+    assert main(["worker", "spawn", "--backend", "pi", "--no-brief", "--brief-file", "-"]) == 1
+    capsys.readouterr()
+    assert h.spawned == []
+    assert worker_cli._request(f"{h.url}/v1/sessions")["data"] == []
+
+
 def test_cli_inbox_for_interactive_session(live_harness, capsys, monkeypatch) -> None:
     h = live_harness
     tui = _external_session(h.repo)

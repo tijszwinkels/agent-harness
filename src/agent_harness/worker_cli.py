@@ -112,7 +112,9 @@ def cmd_spawn(args: argparse.Namespace) -> dict[str, Any]:
         "backend": session["backend"],
         "status": sent["status"],
         "run_id": sent.get("run_id"),
-        "reply_to": sender,
+        # Without a brief nothing was sent on anyone's behalf: the worker's
+        # reply address comes from whoever sends its first message.
+        "reply_to": sender if brief is not None else None,
         "bypass_permissions": session["bypass_permissions"],
     }
 

@@ -795,6 +795,7 @@ def test_cli_spawn_without_brief_creates_idle_worker_and_first_send_starts_it(
         "--bypass-permissions", "--no-brief",
     )
     assert worker["status"] == "created" and worker["run_id"] is None
+    assert worker["reply_to"] is None
     assert worker["bypass_permissions"] is True
     # Nothing was sent and no process was started.
     time.sleep(0.2)

@@ -86,7 +86,12 @@ def _read_text(value: str | None, file: str | None, what: str) -> str:
 
 def cmd_spawn(args: argparse.Namespace) -> dict[str, Any]:
     base = args.url or harness_url()
-    brief = _read_text(args.brief, args.brief_file, "brief")
+    if args.no_brief:
+        if args.brief is not None or args.brief_file is not None:
+            raise HarnessError("--no-brief cannot be combined with a brief")
+        brief = None
+    else:
+        brief = _read_text(args.brief, args.brief_file, "brief")
     cwd = str(Path(args.cwd or os.getcwd()).resolve())
     sender = args.sender or self_address()
     session_body: dict[str, Any] = {
@@ -98,13 +103,18 @@ def cmd_spawn(args: argparse.Namespace) -> dict[str, Any]:
         if getattr(args, key):
             session_body[key] = getattr(args, key)
     session = _request(f"{base}/v1/sessions", "POST", session_body)
-    sent = _send(base, session["id"], brief, sender)
+    # Without a brief the worker only exists: its first message, sent later
+    # with `worker send`, starts its first turn through the same delivery
+    # path as every follow-up.
+    sent = _send(base, session["id"], brief, sender) if brief is not None else {"status": "created"}
     return {
         "address": session["id"],
         "backend": session["backend"],
         "status": sent["status"],
         "run_id": sent.get("run_id"),
-        "reply_to": sender,
+        # Without a brief nothing was sent on anyone's behalf: the worker's
+        # reply address comes from whoever sends its first message.
+        "reply_to": sender if brief is not None else None,
         "bypass_permissions": session["bypass_permissions"],
     }
 
@@ -452,6 +462,10 @@ def add_worker_parsers(subparsers: argparse._SubParsersAction) -> None:
     )
     spawn.add_argument("brief", nargs="?", help="Brief text, or '-' for stdin.")
     spawn.add_argument("--brief-file", help="Read the brief from this file ('-' for stdin).")
+    spawn.add_argument(
+        "--no-brief", action="store_true",
+        help="Only create the worker and print its address; send its first message later with 'worker send'.",
+    )
     spawn.set_defaults(handler=cmd_spawn)
 
     send = wsub.add_parser("send", help="Send a message to an address; returns once accepted.")

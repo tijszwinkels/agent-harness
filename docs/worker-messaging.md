@@ -25,9 +25,17 @@ agent-harness worker inbox
 | Call | What it does | Returns |
 |---|---|---|
 | `worker spawn --backend B [--model M] [--effort E] [--cwd DIR] [--title T] BRIEF` | Creates a **fresh** harness session (not a fork) and sends it `BRIEF` as its first message. | At once, with the new `address`. |
+| `worker spawn --backend B … --no-brief` | Only creates the fresh session; nothing is sent and no agent process starts. Its first message, sent later with `worker send`, starts its first turn through the same delivery path as every follow-up. | At once, with the new `address`, status `created` and no `reply_to` (the reply address comes from whoever sends the first message). |
 | `worker send ADDRESS TEXT` | Stores a message for `ADDRESS`. | At once, once stored: `delivered` (a run is starting), `waiting` (recipient busy), or `stored` (interactive recipient). |
 | `worker inbox [--peek] [--all] [--json]` | Lists unread stored messages for you and marks them read (`--peek`: don't). | The messages. |
 | `worker whoami` | Prints your address and the harness URL. | |
+
+Use `--no-brief` when the worker is prepared in one step (session, working
+directory and permissions, with shell access to its machine) and its first
+task arrives in another, for example from a different machine through a
+message transport: a message can then start work, but only in a worker that
+already exists. Without a known spawner such a worker is restricted unless
+`--bypass-permissions` is passed at creation.
 
 `BRIEF`/`TEXT` may be `-` to read stdin; `--brief-file`/`--file` read a file.
 A message body is at most 30,000 characters and may not contain NUL: it is
